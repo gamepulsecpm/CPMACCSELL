@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d16"><title>CPM STORE</title>
+<style>
+:root{--bg:#090d16;--panel:#131e30;--line:#2b3b55;--text:#f4f7fb;--muted:#a3b0c4;--mint:#63e6c1;--red:#ff8585}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -10%,#263d5e 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.55 system-ui,Arial}
+header{padding:20px max(5vw,18px);display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff18;background:#090d16dd;position:sticky;top:0;backdrop-filter:blur(12px);z-index:2}
+.logo{font-size:23px;font-weight:950;letter-spacing:1px}.logo span{color:var(--mint)}main{width:min(1050px,90%);margin:45px auto}
+.hero{text-align:center;margin-bottom:32px}.hero h1{font-size:clamp(35px,6vw,58px);line-height:1.05;margin:10px 0}.hero h1 span{color:var(--mint)}.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:20px}.panel{background:linear-gradient(145deg,#17253a,#111927);border:1px solid var(--line);border-radius:19px;padding:23px;margin-bottom:20px}
+.item{border:1px solid #ffffff1a;background:#ffffff06;padding:17px;border-radius:13px;margin:14px 0}.item h3{margin:0}.price{font-size:29px;font-weight:900;color:var(--mint);margin:8px 0}
+button{border:0;border-radius:10px;padding:12px 16px;font-weight:800;cursor:pointer}.buy{background:var(--mint);color:#07140f;width:100%}.secondary{background:#293951;color:white}.danger{background:#572b34;color:#fff}
+input,textarea{width:100%;padding:11px;margin:6px 0 13px;border:1px solid var(--line);border-radius:9px;background:#0a111d;color:white;font:inherit}label{font-size:13px;font-weight:750}
+.admin[hidden]{display:none}.admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.small{font-size:12px;color:var(--muted)}.notice{background:#302817;border:1px solid #70582a;color:#f2dda9;padding:12px;border-radius:10px;font-size:12px;margin-top:16px}
+#message{margin:15px 0;padding:12px;border-radius:10px;background:#17263a;white-space:pre-wrap}#message:empty{display:none}
+footer{text-align:center;color:var(--muted);padding:25px;border-top:1px solid #ffffff15;font-size:12px}
+@media(max-width:720px){.grid,.admin-grid{grid-template-columns:1fr}main{margin:28px auto}}
+</style>
+</head>
+<body>
+<header><div class="logo">CPM<span>STORE</span></div><button class="secondary" id="adminBtn">ADMIN</button></header>
+<main>
+<section class="hero"><div class="small">CAR PARKING MULTIPLAYER</div><h1>Premium <span>CPM Accounts</span></h1><p class="muted">Choose an account and checkout securely with PayPal.</p></section>
+<div id="message" role="status"></div>
+<div class="grid">
+<section class="panel"><h2>Available accounts</h2><div id="products">Loading listings…</div></section>
+<aside class="panel"><h2>Secure PayPal checkout</h2><p class="muted">Select an account and press Buy with PayPal. Your credentials are shown only after the server confirms the completed payment.</p>
+<label for="currency">Currency converter</label>
+<select id="currency" onchange="convertSelected()">
+<option value="EUR">EUR — Euro</option><option value="USD">USD — US Dollar</option><option value="GBP">GBP — British Pound</option><option value="ZAR">ZAR — South African Rand</option><option value="BAM">BAM — Convertible Mark</option><option value="RSD">RSD — Serbian Dinar</option><option value="TRY">TRY — Turkish Lira</option><option value="CHF">CHF — Swiss Franc</option><option value="PLN">PLN — Polish Złoty</option><option value="AUD">AUD — Australian Dollar</option><option value="CAD">CAD — Canadian Dollar</option><option value="JPY">JPY — Japanese Yen</option><option value="INR">INR — Indian Rupee</option>
+</select>
+<div class="small">Converted price for selected account</div><div class="price" id="convertedPrice">Choose an account</div><p class="small" id="conversionNote">Exchange rate is indicative. PayPal checkout is charged in EUR.</p>
+<div class="notice">Prices are charged in EUR. Your bank or PayPal may convert the amount. Account trading may be restricted by the game's terms; check before purchasing.</div></aside>
+</div>
+
+<section class="panel admin" id="adminPanel" hidden>
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>Admin dashboard</h2><button class="danger" id="logout">Log out</button></div>
+ <div class="admin-grid">
+  <div><h3>Add CPM account</h3>
+   <label>Listing title</label><input id="pName" placeholder="CPM account with custom body kit">
+   <label>Description</label><textarea id="pDesc" placeholder="Account features"></textarea>
+   <label>Price (EUR)</label><input id="pPrice" type="number" min="0.01" step="0.01" value="0.50">
+   <label>Account username / email</label><input id="pUser" autocomplete="off">
+   <label>Account password</label><input id="pPass" type="password" autocomplete="new-password">
+   <button class="buy" id="addProduct">Add listing</button>
+  </div>
+  <div><h3>Current listings</h3><div id="adminProducts">Log in to load listings.</div></div>
+ </div>
+ <p class="small">Credentials are encrypted at rest on the server. Keep your server environment secrets private. Admin actions require the server-side password.</p>
+</section>
+</main>
+<footer>CPM STORE · Independent seller, not affiliated with the game publisher.</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+let config=null, products=[], selectedProduct=null;
+function msg(s){$("message").textContent=s||""}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function api(url,opts={}) {
+ const r=await fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(opts.headers||{})},...opts});
+ const data=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(data.error||"Request failed");
+ return data;
+}
+async function boot(){
+ try{
+  config=await api("/api/config");
+  // Replace the placeholder PayPal SDK after server returns the public client ID.
+  const old=document.querySelector('script[data-paypal]');
+  if(old)old.remove();
+  await new Promise((resolve,reject)=>{
+   const s=document.createElement("script");s.dataset.paypal="1";
+   s.src=`https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(config.clientId)}&currency=${encodeURIComponent(config.currency)}&intent=capture`;
+   s.onload=resolve;s.onerror=reject;document.head.appendChild(s);
+  });
+  await loadProducts();
+ }catch(e){msg("Store setup error: "+e.message+". The owner must configure PayPal and server settings.");}
+}
+async function loadProducts(){
+ products=await api("/api/products");
+ if(selectedProduct && !products.some(p=>p.id===selectedProduct.id)) selectedProduct=null;
+ if(!selectedProduct && products.length) selectedProduct=products[0];
+ convertSelected();
+ const root=$("products");
+ if(!products.length){root.innerHTML='<p class="muted">No accounts are available right now.</p>';return;}
+ root.innerHTML=products.map(p=>`<article class="item"><div class="small">AVAILABLE</div><h3>${esc(p.name)}</h3><p class="muted">${esc(p.description)}</p><div class="price">${new Intl.NumberFormat("en",{style:"currency",currency:p.currency}).format(Number(p.price))}</div><button class="secondary" onclick="chooseProduct('${p.id}')">Convert this price</button><div id="paypal-${esc(p.id)}" style="margin-top:10px"></div></article>`).join("");
+ for(const p of products){
+  paypal.Buttons({
+   style:{layout:"vertical",color:"gold",shape:"rect",label:"paypal"},
+   createOrder:async()=>{const r=await api("/api/create-order",{method:"POST",body:JSON.stringify({productId:p.id})});return r.id;},
+   onApprove:async data=>{
+    msg("Confirming payment securely…");
+    const result=await api("/api/capture-order",{method:"POST",body:JSON.stringify({orderId:data.orderID})});
+    msg("Payment confirmed! Your account details:\nUsername / email: "+result.credentials.username+"\nPassword: "+result.credentials.password+"\nSave these details securely. The listing has now been marked as sold.");
+    await loadProducts();
+   },
+   onCancel:()=>msg("Payment cancelled. No account was delivered."),
+   onError:err=>{console.error(err);msg("PayPal checkout error. Please contact the seller before trying again.");}
+  }).render("#paypal-"+CSS.escape(p.id));
+ }
+}
+$("adminBtn").onclick=async()=>{
+ const password=prompt("Admin password");if(password===null)return;
+ try{await api("/api/admin/login",{method:"POST",body:JSON.stringify({password})});$("adminPanel").hidden=false;await loadAdmin();$("adminPanel").scrollIntoView({behavior:"smooth"});msg("Admin login successful.");}
+ catch(e){msg(e.message);}
+};
+$("logout").onclick=async()=>{await api("/api/admin/logout",{method:"POST",body:"{}"});$("adminPanel").hidden=true;msg("Logged out.");};
+window.chooseProduct=(id)=>{selectedProduct=products.find(p=>p.id===id)||null;convertSelected();};
+window.convertSelected=async()=>{
+ const out=$("convertedPrice"), note=$("conversionNote");
+ if(!selectedProduct){out.textContent="No account selected";return;}
+ const target=$("currency").value, amount=Number(selectedProduct.price);
+ if(target===selectedProduct.currency){out.textContent=new Intl.NumberFormat("en",{style:"currency",currency:target}).format(amount);note.textContent="Checkout is charged in EUR.";return;}
+ out.textContent="Loading exchange rate…";
+ try{
+  const r=await fetch("https://api.frankfurter.app/latest?from="+encodeURIComponent(selectedProduct.currency)+"&to="+encodeURIComponent(target));
+  if(!r.ok)throw Error();
+  const d=await r.json(), rate=d.rates[target];
+  out.textContent=new Intl.NumberFormat("en",{style:"currency",currency:target}).format(amount*rate);
+  note.textContent=`Indicative rate: 1 ${selectedProduct.currency} = ${rate} ${target} (${d.date}). PayPal checkout remains in EUR.`;
+ }catch(e){out.textContent="Rate unavailable";note.textContent="Try again later. PayPal checkout remains in EUR.";}
+};
+async function loadAdmin(){
+ const list=await api("/api/admin/products");
+ $("adminProducts").innerHTML=list.map(p=>`<div class="item"><b>${esc(p.name)}</b><p>${esc(p.price)} ${esc(p.currency)} · ${p.sold?"SOLD":p.active?"ACTIVE":"HIDDEN"}</p><button class="secondary" onclick="changePrice('${p.id}','${p.price}')">Change price</button> <button class="danger" onclick="removeProduct('${p.id}')">Delete</button></div>`).join("")||"No listings.";
+}
+window.changePrice=async(id,current)=>{
+ const price=prompt("New price in EUR",current);if(price===null)return;
+ await api("/api/admin/products/"+id,{method:"PATCH",body:JSON.stringify({price})});await loadAdmin();await loadProducts();msg("Price updated.");
+};
+window.removeProduct=async id=>{
+ if(!confirm("Delete this listing?"))return;
+ await api("/api/admin/products/"+id,{method:"DELETE",body:"{}"});await loadAdmin();await loadProducts();msg("Listing deleted.");
+};
+$("addProduct").onclick=async()=>{
+ try{
+  await api("/api/admin/products",{method:"POST",body:JSON.stringify({
+   name:$("pName").value,description:$("pDesc").value,price:$("pPrice").value,
+   username:$("pUser").value,password:$("pPass").value
+  })});
+  ["pName","pDesc","pUser","pPass"].forEach(id=>$(id).value="");
+  await loadAdmin();await loadProducts();msg("Account listing added.");
+ }catch(e){msg(e.message);}
+};
+boot();
+</script>
+</body>
+</html>
